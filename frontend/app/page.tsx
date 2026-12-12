@@ -1,6 +1,6 @@
 "use client"
 import React,{useEffect,useRef,useState} from "react"
-import {Box,Search,Heart,UserRound,MapPin,CalendarClock,Warehouse,ShieldCheck,X,ArrowRight,Plus,Minus,LogOut,Check,Star} from "lucide-react"
+import {Box,Search,Heart,UserRound,MapPin,CalendarClock,Warehouse,ShieldCheck,X,ArrowRight,Plus,Minus,LogOut,Check} from "lucide-react"
 import Orders,{type Order} from "./Orders"
 import Art from "./Art"
 
@@ -142,7 +142,7 @@ export default function Market(){
       <div className="line"><h2>{search?"Результаты поиска":page}</h2>
       <select aria-label="Сортировка" value={sort} onChange={e=>setSort(e.target.value)}>
         {["По названию","Сначала дешевле","Сначала дороже"].map(x=><option key={x}>{x}</option>)}</select></div>
-      <div className="chips">{["Все товары",...new Set(data.offers.map(x=>x.category_id))].map(k=>
+      <div className="chips">{["Все товары",...Array.from(new Set(data.offers.map(x=>x.category_id)))].map(k=>
         <button key={k} aria-pressed={category===k} onClick={()=>setCategory(k)}>{k}</button>)}</div>
       <div className="gridlist">{matches.map(o=><article key={o.product_id}>
         <button className="product" onClick={()=>setSelected(o.product_id)}>
@@ -196,4 +196,3 @@ export default function Market(){
     </dialog>
   </>
 }
-

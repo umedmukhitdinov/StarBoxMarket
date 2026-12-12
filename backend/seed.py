@@ -13,6 +13,13 @@ products = [
 
 
 def seed(c):
+    from shorts import seed_clips
+
+    populate(c)
+    seed_clips(c)
+
+
+def populate(c):
     if query(c, "SELECT count(*) FROM users").scalar():
         return
     for name in ("buyer", "second", "seller", "vendor", "staff", "admin"):

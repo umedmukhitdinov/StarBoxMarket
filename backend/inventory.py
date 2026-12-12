@@ -72,7 +72,12 @@ visible = """ FROM offers o JOIN products p ON p.id=o.product_id
 
 
 def reserve(c, user, offer, warehouse, quantity, key, price):
+    from auction import settle
+
+    settle(c)
     expire(c)
+    if key.startswith("auction:"):
+        raise Problem("Недопустимый ключ", 422)
     query(c, lock("SELECT id FROM users WHERE id=:u"), u=user)
     previous = (
         query(

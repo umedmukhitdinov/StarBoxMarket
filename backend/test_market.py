@@ -196,3 +196,112 @@ def test_order(refund):
             ).scalar()
             == 2
         )
+
+
+def test_auction():
+    import auction
+
+    with engine.begin() as c:
+        uid = auction.start(c, "seller", "abag", "a")["id"]
+        for user in ("staff", "seller"):
+            with pytest.raises(Problem):
+                auction.bid(c, user, uid, 36500)
+        auction.bid(c, "buyer", uid, 36500)
+        with pytest.raises(Problem):
+            auction.bid(c, "second", uid, 36500)
+        auction.bid(c, "second", uid, 36900)
+        query(
+            c,
+            "UPDATE auctions SET ends=0+ :t WHERE id=:id",
+            t=int(__import__("time").time()) - 1,
+            id=uid,
+        )
+        auction.settle(c)
+        auction.settle(c)
+        winner = query(
+            c,
+            "SELECT r.* FROM reservations r JOIN auctions a ON a.reservation_id=r.id WHERE a.id=:id",
+            id=uid,
+        ).one()
+        assert winner.buyer_id == "second" and winner.unit_price == 36900
+        assert (
+            query(c, "SELECT reserved FROM stock_levels WHERE offer_id='abag'").scalar()
+            == 1
+        )
+        cancel(c, "second", winner.id)
+        auction.start(c, "seller", "abag", "a")
+        query(c, "UPDATE auctions SET ends=0 WHERE NOT closed")
+        auction.settle(c)
+        assert (
+            query(c, "SELECT reserved FROM stock_levels WHERE offer_id='abag'").scalar()
+            == 0
+        )
+
+
+def test_reverse():
+    import reverse
+
+    with engine.begin() as c:
+        adjust(c, "seller", "aaudio", "a", 1)
+        reverse.process(c, "buyer", "request", dict(product="audio", amount=69000))
+        uid = reverse.listings(c, "buyer")[0]["id"]
+        reverse.process(
+            c,
+            "seller",
+            "quote",
+            dict(id=uid, offer="aaudio", warehouse="a", amount=64000),
+        )
+        reverse.process(
+            c,
+            "vendor",
+            "quote",
+            dict(id=uid, offer="caudio", warehouse="c", amount=62000),
+        )
+        with pytest.raises(Problem):
+            reverse.process(c, "buyer", "accept", dict(id=uid, amount=64000))
+        reverse.process(c, "buyer", "accept", dict(id=uid, amount=62000))
+        with pytest.raises(Problem):
+            reverse.process(c, "buyer", "accept", dict(id=uid, amount=62000))
+        assert (
+            query(
+                c, "SELECT reserved FROM stock_levels WHERE offer_id='caudio'"
+            ).scalar()
+            == 1
+        )
+
+
+def test_signup(monkeypatch):
+    monkeypatch.setenv("CONTACT_KEY", str(uuid4()))
+    body = dict(
+        contact="demo@example.test",
+        username="test_user",
+        password=str(uuid4()),
+        avatar="⭐",
+        private=True,
+    )
+    challenge, status = handle("POST", "challenge", "", body)
+    body.update(ticket=challenge["ticket"], code="000000")
+    assert handle("POST", "register", "", body)[1] == 422
+    body["code"] = challenge["demoCode"]
+    result, status = handle("POST", "register", "", body)
+    assert status == 200
+    assert handle("POST", "register", "", body)[1] == 409
+    token = result["token"]
+    assert handle("GET", "state", token, {})[0]["user"] == "test_user"
+    for _ in range(2):
+        assert (
+            handle(
+                "POST", "clip", token, dict(action="like", id="audio", enabled=True)
+            )[1]
+            == 200
+        )
+    clip = next(
+        x for x in handle("GET", "state", token, {})[0]["clips"] if x["id"] == "audio"
+    )
+    assert clip["likes"] == 1
+    assert (
+        handle(
+            "POST", "publish", token, dict(offer="aaudio", caption="test", video="abcd")
+        )[1]
+        == 422
+    )

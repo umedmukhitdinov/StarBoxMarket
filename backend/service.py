@@ -1,3 +1,5 @@
+import reverse
+import registration, shorts, auction
 from orders import process, order_list
 from hashlib import sha256
 from time import time
@@ -52,29 +54,45 @@ def login(c, data):
         hasher.verify(record.password_hash if record else dummy, data.password)
     except VerifyMismatchError:
         raise Problem("Проверьте имя и пароль", 401)
+    return session(c, record.id)
+
+
+def session(c, user):
     token = token_urlsafe(32)
     query(
         c,
         "INSERT INTO sessions VALUES (:d,:u,:e)",
         d=digest(token),
-        u=record.id,
+        u=user,
         e=int(time()) + 28800,
     )
-    audit(c, record.id, "login", record.id)
+    audit(c, user, "login", user)
     return {"token": token}
 
 
 def dashboard(c, user):
+    auction.settle(c)
     expire(c)
     result = {
         "user": user,
+        "clock": int(time()),
+        "auctions": auction.listings(c, user),
+        "requests": reverse.listings(c, user),
+        "clips": shorts.feed(c, user),
+        "avatar": query(
+            c, "SELECT avatar FROM profiles WHERE user_id=:u", u=user
+        ).scalar(),
+        "private": query(
+            c, "SELECT private FROM profiles WHERE user_id=:u", u=user
+        ).scalar(),
         "offers": rows(
             c,
             """SELECT p.title,p.details,p.category_id,p.illustration,
-            s.name,o.id AS offer,o.product_id,o.price,o.currency,l.warehouse_id AS warehouse,
+            s.name,s.owner_id=:viewer AS owned,o.id AS offer,o.product_id,o.price,o.currency,l.warehouse_id AS warehouse,
             l.on_hand-l.reserved AS available"""
             + visible
             + " ORDER BY o.price",
+            viewer=user,
         ),
     }
     result["reviews"] = rows(
@@ -123,8 +141,31 @@ def dispatch(path, token, body):
             return dashboard(c, user)
         if path == "login":
             return login(c, Login.model_validate(body))
+        if path in ("challenge", "register"):
+            with mutex:
+                attempts[:] = [t for t in attempts if t > time() - 60]
+                if len(attempts) >= 20:
+                    raise Problem("Попробуйте через минуту", 429)
+                attempts.append(time())
+            if path == "challenge":
+                return registration.challenge(body)
+            return session(c, registration.register(c, body, hasher))
         if not user:
             raise Problem("Войдите в аккаунт", 401)
+        if path in ("request", "quote", "accept"):
+            reverse.process(c, user, path, body)
+            return {}
+        if path == "publish":
+            return shorts.publish(c, user, body)
+        if path == "clip":
+            shorts.interact(c, user, body)
+            return {}
+        if path == "auction":
+            auction.settle(c)
+            return auction.start(c, user, **Stock.model_validate(body).model_dump())
+        if path == "bid":
+            auction.bid(c, user, str(body.get("id", "")), body.get("amount"))
+            return {}
         if path == "logout":
             query(c, "DELETE FROM sessions WHERE digest=:d", d=digest(token))
         elif path == "reserve":

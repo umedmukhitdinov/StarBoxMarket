@@ -4,25 +4,17 @@ import {Box,Search,Heart,UserRound,MapPin,CalendarClock,Warehouse,ShieldCheck,X,
 import Orders,{type Order} from "./Orders"
 import Art from "./Art"
 
-type Offer={product_id:string,title:string,details:string,illustration:string,name:string,
-  category_id:string,offer:string,warehouse:string,price:number,currency:string,available:number}
+import Shorts,{type Clip} from "./Shorts"
+import Register from "./Register"
+import Auctions,{type Lot,type Demand} from "./Auctions"
+import {api,type Offer} from "./client"
+import {Clapperboard,Gavel} from "lucide-react"
 type Hold={id:string,name:string,title:string,status:string,quantity:number,unit_price:number,expires:number}
 type Stock={name:string,title:string,location:string,warehouse:string,offer:string,on_hand:number,reserved:number}
-type State={orders?:Order[],reviews?:{product_id:string,store_name:string,product_rating:number,seller_rating:number,delivery_rating:number,comment:string}[],offers:Offer[],user?:string,stock?:Stock[],holds?:Hold[],
+type State={clips?:Clip[],requests?:Demand[],auctions?:Lot[],avatar?:string,clock?:number,orders?:Order[],reviews?:{product_id:string,store_name:string,product_rating:number,seller_rating:number,delivery_rating:number,comment:string}[],offers:Offer[],user?:string,stock?:Stock[],holds?:Hold[],
   events?:{id:string,action:string,actor:string,created_at:string,subject:string}[]}
 
 const money=(n:number)=>new Intl.NumberFormat("ru-RU").format(n/100)+" сомони"
-async function api(path:string,body?:object){
-  const res=await fetch("/api/"+path,{
-    method:body?"POST":"GET",cache:"no-store",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+(sessionStorage.getItem("session")||"")},
-    body:body?JSON.stringify(body):undefined
-  })
-  const value=await res.json()
-  if(!res.ok) throw Error(value.error||"Ошибка сервера")
-  return value
-}
-
 export default function Market(){
   const [data,setData]=useState<State>({offers:[]})
   const [page,setPage]=useState("Каталог")
@@ -31,6 +23,7 @@ export default function Market(){
   const [sort,setSort]=useState("По названию")
   const [favorites,setFavorites]=useState<string[]>([])
   const [selected,setSelected]=useState("")
+  const [register,setRegister]=useState(false)
   const [login,setLogin]=useState(false)
   const [error,setError]=useState("")
   const [busy,setBusy]=useState(false)
@@ -46,9 +39,17 @@ export default function Market(){
     setFavorites(JSON.parse(localStorage.getItem("favorites")||"[]"))
     function load(){refresh().catch(()=>setError("Нет связи с сервером"))}
     load()
-    const timer=setInterval(load,15000)
-    return ()=>clearInterval(timer)
+    const route=()=>setPage(location.hash==="#shorts"?"Shorts":location.hash==="#auctions"?"Аукционы":"Каталог")
+    route()
+    window.addEventListener("hashchange",route)
+    const timer=setInterval(()=>{if(!document.hidden)load()},15000)
+    return ()=>{clearInterval(timer);window.removeEventListener("hashchange",route)}
   },[])
+  useEffect(()=>{
+    if(page!=="Аукционы")return
+    const id=setInterval(()=>{if(!document.hidden)refresh().catch(()=>setError("Нет связи"))},1000)
+    return ()=>clearInterval(id)
+  },[page])
   useEffect(()=>{
     if(login||selected) dialog.current?.showModal()
     else dialog.current?.close()
@@ -56,10 +57,12 @@ export default function Market(){
   function close(){
     setSelected("")
     setLogin(false)
+    setRegister(false)
     setError("")
   }
   function navigate(name:string){
     close()
+    history.replaceState(null,"",name==="Shorts"?"#shorts":name==="Аукционы"?"#auctions":location.pathname)
     setPage(name)
     setSearch("")
     setCategory("Все товары")
@@ -71,8 +74,9 @@ export default function Market(){
     setError("")
     try{
       const response=await api(action,body)
-      if(action==="login"){
+      if(action==="login"||action==="register"){
         sessionStorage.setItem("session",response.token)
+        setRegister(false)
         setLogin(false)
       }
       if(action==="logout"){
@@ -80,7 +84,7 @@ export default function Market(){
         setData({offers:[]})
         navigate("Каталог")
       }
-      if(action==="reserve"){
+      if(action==="reserve"||action==="accept"){
         requestKeys.current.clear()
         navigate("Корзина")
       }
@@ -113,16 +117,17 @@ export default function Market(){
     .sort((a,b)=>sort==="По названию"?a.title.localeCompare(b.title,"ru"):(a.price-b.price)*(sort==="Сначала дешевле"?1:-1))
   const offers=grouped.get(selected)||[]
   const item=offers[0]
-  const tabs=[["Каталог",Box],["Избранное",Heart]] as const
+  const tabs=[["Каталог",Box],["Shorts",Clapperboard],["Аукционы",Gavel],["Избранное",Heart]] as const
   const warning=error&&<p role="alert">{error}</p>
   return <>
     <header><div className="wrap bar">
       <button className="brand" onClick={()=>navigate("Каталог")}><span><Box size={32}/><i>✦</i></span>StarBox<b>Market</b></button>
       <label className="search"><Search size={20}/><input aria-label="Поиск" placeholder="Найти товар или магазин" value={search}
-        onChange={e=>{setSearch(e.target.value);setPage("Каталог");setCategory("Все товары")}}/></label>
+        onChange={e=>{history.replaceState(null,"",location.pathname);setSearch(e.target.value);setPage("Каталог");setCategory("Все товары")}}/></label>
       <span className="city"><MapPin size={17}/> Душанбе</span>
+      {!data.user&&<button className="signup" onClick={()=>{setRegister(true);setLogin(true)}}>Регистрация</button>}
       <button className="primary" onClick={()=>data.user?perform("logout",{}):setLogin(true)}>
-        {data.user?<LogOut size={18}/>:<UserRound size={18}/>}{data.user?data.user+" · Выйти":"Войти"}</button>
+        {data.user?<LogOut size={18}/>:<UserRound size={18}/>}{data.user?(data.avatar||"")+data.user+" · Выйти":"Войти"}</button>
     </div>
     <nav className="wrap">
       {tabs.map(([name,Icon])=><button key={name} aria-pressed={name===page} onClick={()=>navigate(name)}><Icon/>{name}</button>)}
@@ -155,6 +160,11 @@ export default function Market(){
       </article>)}</div>
       {!matches.length&&<p>{page==="Избранное"?"Добавьте товары с помощью сердечка":"Подходящих товаров пока нет"}</p>}
     </>:<h2>{page}</h2>}
+    {page==="Shorts"&&data.clips&&<Shorts clips={data.clips} offers={data.offers} user={data.user} busy={busy}
+      blocked={!!selected||login} login={()=>setLogin(true)} product={setSelected} buy={reserve}
+      action={async (path,body)=>{if(!data.user){setLogin(true);return}await perform(path,body)}}/>}
+    {page==="Аукционы"&&<Auctions requests={data.requests||[]} lots={data.auctions||[]} offers={data.offers} clock={data.clock||0} user={data.user}
+      busy={busy} cart={()=>navigate("Корзина")} action={(path,body)=>data.user?perform(path,body):setLogin(true)}/>}
     {page==="Заказы"&&<Orders orders={data.orders||[]} busy={busy} perform={perform}/>}
     {page==="Корзина"&&(data.holds?.length?data.holds.map(h=><div className="row" key={h.id}>
       <div><b>{h.title}</b><p>{h.name} · {money(h.unit_price*h.quantity)}</p></div>
@@ -175,11 +185,12 @@ export default function Market(){
     <footer className="wrap">StarBoxMarket · Торговля начинается с доверия · Локальная версия</footer>
     <dialog ref={dialog} onCancel={close}>
       <button className="close" aria-label="Закрыть" onClick={close}><X/></button>
-      {login?<form onSubmit={e=>{e.preventDefault();perform("login",Object.fromEntries(new FormData(e.currentTarget)))}}>
+      {login&&register?<Register perform={perform} busy={busy}/>:login?<form onSubmit={e=>{e.preventDefault();perform("login",Object.fromEntries(new FormData(e.currentTarget)))}}>
         <h2>Вход в StarBoxMarket</h2><p>Локальные тестовые аккаунты</p>
         <label>Имя пользователя<input name="username" required autoComplete="username"/></label>
         <label>Пароль<input type="password" name="password" required autoComplete="current-password"/></label>
         <button className="primary" disabled={busy}>Войти</button>
+        <button type="button" onClick={()=>{setError("");setRegister(true)}}>Регистрация</button>
       </form>:item&&<>
         <Art kind={item.illustration}/><h2>{item.title}</h2><p>{item.details}</p>
         <p>В корзине товар бронируется на 15 минут</p>

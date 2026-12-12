@@ -19,7 +19,21 @@ with engine.begin() as c:
     seed(c)
 
 app = Flask(__name__, static_folder=None)
-app.config["MAX_CONTENT_LENGTH"] = 16384
+app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
+
+
+@app.get("/api/video/<uid>")
+def video(uid):
+    import io, shorts
+    from flask import send_file, abort
+
+    clip = shorts.media(uid)
+    if not clip:
+        abort(404)
+    response = send_file(io.BytesIO(clip.video), mimetype=clip.mime, conditional=True)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = "default-src 'none'"
+    return response
 
 
 @app.route("/api/<path>", methods=["GET", "POST"])

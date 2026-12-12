@@ -1,4 +1,5 @@
 """Make a consistent snapshot and verify it by restoring to a second SQLite file."""
+
 from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3

@@ -66,8 +66,8 @@ def cancel(c, user, reservation):
 
 visible = """ FROM offers o JOIN products p ON p.id=o.product_id
  JOIN stores s ON s.id=o.store_id JOIN stock_levels l ON l.offer_id=o.id
- JOIN users u ON u.id=s.owner_id JOIN seller_verifications v ON v.user_id=u.id
- WHERE v.status='verified' AND u.mfa_enabled AND o.active
+ JOIN users u ON u.id=s.owner_id
+ WHERE o.active
  AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND r.role='seller')"""
 
 

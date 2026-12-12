@@ -121,3 +121,40 @@ nav button{font-size:14px;padding:8px}
 .stage{height:min(78dvh,158vw);width:min(92vw,440px)}
 .shorts{display:flex;flex-direction:column;align-items:center}
 }
+.trust{display:grid;gap:4px;padding:18px 34px 18px 18px;border-radius:16px;background:linear-gradient(120deg,#ede9fe,#e0f2fe);color:#392561;font-size:14px}
+.trust b{font-size:18px;line-height:1.25}
+.progress{display:flex;gap:7px;margin:18px 0 8px}
+.progress i{width:50%;height:4px;background:var(--line);border-radius:8px}
+.progress i:first-child,.progress .done{background:var(--purple)}
+.registration h2{margin:6px 0 14px;font-size:24px}
+.registration .primary{width:100%;margin-top:12px}
+.avatar{display:inline-grid;flex:none;width:30px;height:30px;place-items:center;overflow:hidden;border-radius:50%;background:#efeafa;color:#7043c2}
+.avatar img{height:100%;width:100%;object-fit:cover}
+.person,.editor{border-radius:22px;background:white;border:1px solid var(--line);padding:24px;margin:22px 0}
+.person{display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:linear-gradient(120deg,#fff,#eee9ff)}
+.person>div{flex:1;overflow-wrap:anywhere;min-width:160px}
+.person h2{margin:0 0 6px}
+.person>div button{font-size:14px;color:#612bbc;padding-inline:0;text-align:left;overflow-wrap:anywhere}
+.person .avatar,.editor .avatar{width:82px;height:82px;font-size:36px}
+.editor{max-width:620px}
+.editor textarea{resize:vertical;display:block;width:100%;padding:12px;border-radius:10px;font:inherit;min-height:100px;border:1px solid #bdc2d5}
+.editor input{max-width:100%}
+.shares article{padding:14px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.shares article>button{flex-direction:column;padding:4px;width:100%}
+.shares article>button:last-child:not(:first-child){color:#5a29b3}
+.shares video{width:100%;border-radius:12px;max-height:420px;background:#120d24}
+.shares .art{width:100%}
+.people{display:flex;gap:10px;overflow:auto}
+.people button{background:white;border:1px solid var(--line);text-align:left}
+.people small{display:block}
+nav .sell-btn{color:#6727bf;order:-1}
+.caption a{color:white;pointer-events:auto;font-weight:600;max-width:60%;overflow-wrap:anywhere}
+.bar .primary{overflow-wrap:anywhere;max-width:100%}
+.row a,.shares a{color:#612bbc;font-weight:bold}
+@media(max-width:600px){
+.person,.editor{padding:14px;gap:10px}
+.person .avatar{height:54px;width:54px}
+.bar>button:not(.brand){max-width:47%}
+nav .sell-btn{order:0}
+.shares{grid-template-columns:1fr}
+}

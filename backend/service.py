@@ -1,4 +1,4 @@
-import reverse
+import reverse, social, sms
 import registration, shorts, auction
 from orders import process, order_list
 from hashlib import sha256
@@ -48,7 +48,9 @@ def login(c, data):
             raise Problem("Попробуйте через минуту", 429)
         attempts.append(time())
     record = query(
-        c, "SELECT id,password_hash FROM users WHERE username=:u", u=data.username
+        c,
+        "SELECT id,password_hash FROM users WHERE username=:u",
+        u=data.username.lower(),
     ).first()
     try:
         hasher.verify(record.password_hash if record else dummy, data.password)
@@ -75,6 +77,9 @@ def dashboard(c, user):
     expire(c)
     result = {
         "user": user,
+        "people": social.people(c),
+        "reposts": rows(c, "SELECT * FROM reposts ORDER BY created DESC"),
+        "smsDemo": sms.mode() == "demo",
         "clock": int(time()),
         "auctions": auction.listings(c, user),
         "requests": reverse.listings(c, user),
@@ -88,7 +93,7 @@ def dashboard(c, user):
         "offers": rows(
             c,
             """SELECT p.title,p.details,p.category_id,p.illustration,
-            s.name,s.owner_id=:viewer AS owned,o.id AS offer,o.product_id,o.price,o.currency,l.warehouse_id AS warehouse,
+            s.name,s.owner_id AS owner,s.owner_id=:viewer AS owned,o.id AS offer,o.product_id,o.price,o.currency,l.warehouse_id AS warehouse,
             l.on_hand-l.reserved AS available"""
             + visible
             + " ORDER BY o.price",
@@ -141,17 +146,27 @@ def dispatch(path, token, body):
             return dashboard(c, user)
         if path == "login":
             return login(c, Login.model_validate(body))
-        if path in ("challenge", "register"):
+        if path in ("challenge", "verify", "register"):
             with mutex:
                 attempts[:] = [t for t in attempts if t > time() - 60]
                 if len(attempts) >= 20:
                     raise Problem("Попробуйте через минуту", 429)
                 attempts.append(time())
             if path == "challenge":
-                return registration.challenge(body)
+                return sms.challenge(body)
+            if path == "verify":
+                return sms.verify(body)
             return session(c, registration.register(c, body, hasher))
         if not user:
             raise Problem("Войдите в аккаунт", 401)
+        if path == "profile":
+            social.profile(c, user, body)
+            return {}
+        if path == "sell":
+            return social.sell(c, user, body)
+        if path == "repost":
+            social.repost(c, user, body)
+            return {}
         if path in ("request", "quote", "accept"):
             reverse.process(c, user, path, body)
             return {}

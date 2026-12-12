@@ -1,5 +1,5 @@
 export default {
   async rewrites() {
-    return [{source:'/api/:path*', destination:'http://api:8000/api/:path*'}]
+    return [{source:'/@:username',destination:'/'},{source:'/api/:path*', destination:'http://api:8000/api/:path*'}]
   }
 }

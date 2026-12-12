@@ -10,6 +10,7 @@ const colors:Record<string,string[]> = {
 }
 export default function Art({kind}:{kind:string}) {
   const id="g"+useId().replace(/[^a-zA-Z0-9]/g,"")
+  if(kind.startsWith("data:image/"))return <div className="art"><img src={kind} alt="" style={{width:"100%",aspectRatio:"300/220",objectFit:"contain"}}/></div>
   const [bg,mid,dark,high]=colors[kind]
   const metal="url(#"+id+")"
   return <div className="art" style={{background:bg}}>

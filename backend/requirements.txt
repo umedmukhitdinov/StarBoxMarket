@@ -8,3 +8,5 @@ pydantic>=2.10,<3
 pytest>=8,<10
 
 cryptography>=44,<48
+
+Pillow>=11.3,<13

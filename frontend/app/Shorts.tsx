@@ -1,3 +1,4 @@
+import {Avatar} from "./People"
 import React,{useEffect,useRef,useState} from "react"
 import {Heart,Bookmark,MessageCircle,Volume2,VolumeX,ChevronUp,ChevronDown,ShoppingBag,Play,Plus} from "lucide-react"
 import type {Offer} from "./client"
@@ -95,7 +96,8 @@ export default function Shorts({clips,offers,user,busy,blocked,action,login,prod
           {Math.abs(index-i)<=1&&<Player id={clip.id} active={i===index&&!panel&&!blocked} save={save} muted={muted}/>}
           <div className="caption">
             {clip.ad&&<small>Реклама</small>}
-            <div className="controls"><b>{clip.avatar} @{clip.author}</b>
+            <div className="controls"><a className="controls" href={"/@"+clip.author}><Avatar value={clip.avatar}/>@{clip.author}</a>
+            {user===clip.author&&<button disabled={busy} onClick={()=>action("repost",{kind:"clip",id:clip.id})}>Репост</button>}
             {user!==clip.author&&<button disabled={busy} onClick={()=>mark("follow",clip.following)}>{clip.following?"Вы подписаны":"Подписаться"}</button>}</div>
             <p>{clip.caption}</p>
             {offer&&<div className="buy">

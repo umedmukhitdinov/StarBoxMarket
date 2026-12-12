@@ -1,6 +1,6 @@
-import os, re, hmac, secrets, base64, hashlib
-from time import time
-from cryptography.fernet import Fernet, InvalidToken
+import os, re, hmac, base64, hashlib
+
+from cryptography.fernet import Fernet
 from sqlalchemy.exc import IntegrityError
 from db import query
 from inventory import Problem, audit
@@ -10,34 +10,15 @@ def key():
     return hashlib.sha256(os.environ["CONTACT_KEY"].encode()).digest()
 
 
-def contact(data):
-    value = str(data.get("contact", "")).strip().lower()
-    if re.fullmatch(r"\+[1-9][0-9]{7,14}", value):
-        return "phone", value
-    if len(value) <= 254 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
-        return "email", value
-    raise Problem("Введите почту или номер с кодом страны, начиная с +", 422)
-
-
-def challenge(data):
-    kind, value = contact(data)
-    code = str(secrets.randbelow(900000) + 100000)
-    ticket = Fernet(base64.urlsafe_b64encode(key())).encrypt((code + value).encode())
-    return {"ticket": ticket.decode(), "demoCode": code}
-
-
 def register(c, data, hasher):
-    kind, value = contact(data)
+    import sms
+
+    value = sms.read(data.get("proof"), "verified")["phone"]
+    kind = "phone"
     cipher = Fernet(base64.urlsafe_b64encode(key()))
-    try:
-        proof = cipher.decrypt(str(data.get("ticket", "")).encode(), ttl=300)
-    except InvalidToken:
-        raise Problem("Запросите новый код", 422)
-    if not hmac.compare_digest(proof, (str(data.get("code", "")) + value).encode()):
-        raise Problem("Проверьте код и контакт", 422)
     name = str(data.get("username", "")).strip().lower()
     password = data.get("password")
-    avatar = data.get("avatar")
+    avatar = data.get("avatar", "⭐")
     if (
         not re.fullmatch(r"[a-z0-9_]{3,30}", name)
         or not isinstance(password, str)
@@ -58,7 +39,7 @@ def register(c, data, hasher):
         query(c, "INSERT INTO user_roles VALUES (:u,'buyer')", u=name)
         query(
             c,
-            "INSERT INTO profiles VALUES (:u,:a,:p)",
+            "INSERT INTO profiles(user_id,avatar,private) VALUES (:u,:a,:p)",
             u=name,
             a=avatar,
             p=data.get("private") is True,

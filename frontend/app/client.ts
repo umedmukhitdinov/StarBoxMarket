@@ -1,4 +1,4 @@
-export type Offer={owned:boolean,product_id:string,title:string,details:string,illustration:string,name:string,
+export type Offer={owner:string,owned:boolean,product_id:string,title:string,details:string,illustration:string,name:string,
   category_id:string,offer:string,warehouse:string,price:number,currency:string,available:number}
 export async function api(path:string,body?:object){
   const res=await fetch("/api/"+path,{
@@ -10,4 +10,3 @@ export async function api(path:string,body?:object){
   if(!res.ok) throw Error(value.error||"Ошибка сервера")
   return value
 }
-

@@ -7,6 +7,8 @@ from alembic.config import Config
 root = Path(__file__).resolve().parents[1]
 os.chdir(root / "backend")
 for line in (root / ".env").read_text(encoding="utf-8-sig").splitlines():
+    if not line.strip() or line.startswith("#"):
+        continue
     key, value = line.split("=", 1)
     os.environ[key] = value
 os.environ["DATABASE_URL"] = "sqlite:///" + (root / ".local/market.db").as_posix()
@@ -47,8 +49,9 @@ def api(path):
     return result, status, {"Cache-Control": "no-store"}
 
 
+@app.get("/@<username>")
 @app.get("/")
-def index():
+def index(username=None):
     return '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StarBoxMarket</title><link rel="stylesheet" href="/style.css"><div id="root"></div><script type="module" src="/app.js"></script></html>'
 
 

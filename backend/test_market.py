@@ -271,9 +271,10 @@ def test_reverse():
 
 
 def test_signup(monkeypatch):
+    monkeypatch.setenv("SMS_MODE", "demo")
     monkeypatch.setenv("CONTACT_KEY", str(uuid4()))
     body = dict(
-        contact="demo@example.test",
+        contact="+12025550103",
         username="test_user",
         password=str(uuid4()),
         avatar="⭐",
@@ -283,6 +284,9 @@ def test_signup(monkeypatch):
     body.update(ticket=challenge["ticket"], code="000000")
     assert handle("POST", "register", "", body)[1] == 422
     body["code"] = challenge["demoCode"]
+    proof, status = handle("POST", "verify", "", body)
+    assert status == 200
+    body.update(proof)
     result, status = handle("POST", "register", "", body)
     assert status == 200
     assert handle("POST", "register", "", body)[1] == 409
@@ -305,3 +309,76 @@ def test_signup(monkeypatch):
         )[1]
         == 422
     )
+
+
+def test_sms_mode(monkeypatch):
+    import sms
+    from io import BytesIO
+    from urllib.parse import parse_qs
+
+    calls = []
+
+    def mock(request, timeout):
+        calls.append((request.full_url, parse_qs(request.data.decode())))
+        return BytesIO(
+            b'{"status":"pending"}' if len(calls) == 1 else b'{"status":"approved"}'
+        )
+
+    monkeypatch.setenv("CONTACT_KEY", str(uuid4()))
+    monkeypatch.setenv("SMS_MODE", "twilio")
+    monkeypatch.setenv("TWILIO_ACCOUNT_SID", "AC" + 32 * "a")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", str(uuid4()))
+    monkeypatch.setenv("TWILIO_VERIFY_SERVICE_SID", "VA" + 32 * "b")
+    monkeypatch.setattr(sms, "urlopen", mock)
+    monkeypatch.setattr(sms, "sent", {})
+    with pytest.raises(Problem):
+        sms.challenge({"contact": "demo@example.test"})
+    result = sms.challenge({"contact": "+1 202 555 0104"})
+    assert "demoCode" not in result
+    with pytest.raises(Problem):
+        sms.read(result["ticket"], "verified")
+    proof = sms.verify({"ticket": result["ticket"], "code": "123456"})
+    assert sms.read(proof["proof"], "verified")["phone"] == "+12025550104"
+    assert calls[0][0].endswith("/Verifications") and calls[0][1]["Channel"] == ["sms"]
+    assert calls[1][0].endswith("/VerificationCheck") and calls[1][1]["To"] == [
+        "+12025550104"
+    ]
+
+
+def test_open_selling_and_privacy():
+    import base64, io, social
+    from PIL import Image
+
+    image = io.BytesIO()
+    Image.new("RGB", (64, 64), "blue").save(image, "PNG")
+    pic = "data:image/png;base64," + base64.b64encode(image.getvalue()).decode()
+    with engine.begin() as c:
+        social.profile(c, "second", dict(avatar=pic, bio="Studio", private=True))
+        item = social.sell(
+            c,
+            "second",
+            dict(
+                title="Vase",
+                details="Clay",
+                price=500,
+                quantity=1,
+                category="Другое",
+                image=pic,
+            ),
+        )
+        person = next(x for x in social.people(c) if x["username"] == "second")
+        assert person["seller"] and person["bio"] == "Studio" and not person["avatar"]
+        post = dict(kind="offer", id=item["id"])
+        with pytest.raises(Problem):
+            social.repost(c, "buyer", post)
+        with pytest.raises(Problem):
+            social.repost(c, "second", dict(kind="clip", id="audio"))
+        social.repost(c, "second", post)
+        social.repost(c, "second", post)
+        assert (
+            query(c, "SELECT count(*) FROM reposts WHERE author='second'").scalar() == 1
+        )
+    state, status = handle("GET", "state", "", {})
+    assert status == 200
+    offer = next(o for o in state["offers"] if o["offer"] == item["id"])
+    assert offer["owner"] == "second" and offer["available"] == 1
